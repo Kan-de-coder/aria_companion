@@ -37,7 +37,7 @@ class AriaViewModel(application: Application) : AndroidViewModel(application) {
         AppDatabase::class.java, "aria-database"
     ).fallbackToDestructiveMigration().build()
 
-    private val repository = AriaRepository(db.chatDao(), db.smartFlowDao())
+    private val repository = AriaRepository(db.chatDao(), db.smartFlowDao(), db.emailDao(), db.calendarEventDao())
 
     // UI Observables: Room Databased
     val chatMessages = repository.allMessages.stateIn(
@@ -47,6 +47,18 @@ class AriaViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     val smartFlowToggles = repository.allToggles.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val allEmails = repository.allEmails.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val allEvents = repository.allEvents.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
@@ -127,6 +139,58 @@ class AriaViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveToggle(SmartFlowToggle("Messaging (WhatsApp)", false))
             repository.saveToggle(SmartFlowToggle("Calendar", true))
             repository.saveToggle(SmartFlowToggle("Web Browsing", false))
+
+            // Emails pre-population
+            repository.insertEmail(
+                AriaEmail(
+                    sender = "Sarah Jenkins",
+                    subject = "Fwd: Key Action Points for Orion Phase 1",
+                    body = "Here are the approvals for wireframes on Friday. Let's make sure the design matches Material 3 specs.",
+                    timestamp = "Today, 9:20 AM"
+                )
+            )
+            repository.insertEmail(
+                AriaEmail(
+                    sender = "John Davis (Engineering)",
+                    subject = "Code Review complete",
+                    body = "I checked the local SQLite query patterns. Looks good, let's merge.",
+                    timestamp = "Yesterday, 3:15 PM"
+                )
+            )
+            repository.insertEmail(
+                AriaEmail(
+                    sender = "Aria Systems",
+                    subject = "Monthly Ecosystem Analytics Report",
+                    body = "Your collective deep focus time has increased by 14% over the last week. Keep up the high efficiency!",
+                    timestamp = "2 days ago"
+                )
+            )
+
+            // Calendar events pre-population
+            repository.insertEvent(
+                AriaCalendarEvent(
+                    title = "Project Orion Brainstorm",
+                    dateTime = "Today, 2:00 PM - 3:00 PM",
+                    description = "Brainstorming core architecture and UI specs with product lead.",
+                    priority = "High"
+                )
+            )
+            repository.insertEvent(
+                AriaCalendarEvent(
+                    title = "Weekly Alignment Sync",
+                    dateTime = "Wednesday, 10:00 AM - 11:00 AM",
+                    description = "Progress reports and cross-team dependencies checking.",
+                    priority = "Medium"
+                )
+            )
+            repository.insertEvent(
+                AriaCalendarEvent(
+                    title = "Stellar Tech Advisory",
+                    dateTime = "Friday, 1:00 PM - 2:30 PM",
+                    description = "Quarterly review of our security and scale optimizations.",
+                    priority = "High"
+                )
+            )
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -283,6 +347,52 @@ class AriaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Fully functional email and calendar methods
+    fun addCalendarEvent(title: String, dateTime: String, description: String, priority: String = "Medium") {
+        viewModelScope.launch {
+            repository.insertEvent(
+                AriaCalendarEvent(
+                    title = title,
+                    dateTime = dateTime,
+                    description = description,
+                    priority = priority
+                )
+            )
+        }
+    }
+
+    fun deleteCalendarEvent(id: Int) {
+        viewModelScope.launch {
+            repository.deleteEvent(id)
+        }
+    }
+
+    fun addEmail(sender: String, subject: String, body: String, timestamp: String) {
+        viewModelScope.launch {
+            repository.insertEmail(
+                AriaEmail(
+                    sender = sender,
+                    subject = subject,
+                    body = body,
+                    timestamp = timestamp,
+                    isRead = false
+                )
+            )
+        }
+    }
+
+    fun clearAllEmails() {
+        viewModelScope.launch {
+            repository.clearEmails()
+        }
+    }
+
+    fun clearAllEvents() {
+        viewModelScope.launch {
+            repository.clearEvents()
+        }
+    }
+
     private suspend fun safeCallGemini(prompt: String): String = withContext(Dispatchers.IO) {
         var apiKey = _customApiKey.value.trim()
         if (apiKey.isBlank()) {
@@ -293,7 +403,45 @@ class AriaViewModel(application: Application) : AndroidViewModel(application) {
             return@withContext simulatedLocalResponse(prompt)
         }
 
-        val modelsToTry = listOf("gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro")
+        // Gather Room DB contexts
+        val toggles = smartFlowToggles.value
+        val hasEmailToggle = toggles.firstOrNull { it.key == "Email" }?.isEnabled ?: true
+        val hasCalendarToggle = toggles.firstOrNull { it.key == "Calendar" }?.isEnabled ?: true
+        
+        val contextBuilder = StringBuilder()
+        contextBuilder.append("Active Systems State: ")
+        contextBuilder.append("Email toggle: $hasEmailToggle, Calendar toggle: $hasCalendarToggle.\n")
+        
+        if (hasCalendarToggle) {
+            val eventsList = allEvents.value
+            contextBuilder.append("\nYour current calendar events:\n")
+            if (eventsList.isEmpty()) {
+                contextBuilder.append("- No scheduled calendar events.\n")
+            } else {
+                eventsList.forEach { 
+                    contextBuilder.append("- [${it.dateTime}] ${it.title}: ${it.description} (${it.priority} priority)\n")
+                }
+            }
+        }
+        if (hasEmailToggle) {
+            val emailsList = allEmails.value
+            contextBuilder.append("\nYour current inbox emails:\n")
+            if (emailsList.isEmpty()) {
+                contextBuilder.append("- No emails in your inbox.\n")
+            } else {
+                emailsList.forEach {
+                    contextBuilder.append("- From: ${it.sender}, Subject: ${it.subject}, Received: ${it.timestamp}. Body: ${it.body}\n")
+                }
+            }
+        }
+
+        val enrichedPrompt = "Environment Context:\n$contextBuilder\n\n" +
+                "User query: $prompt\n\n" +
+                "You are Aria, an empathetic, elegant, anime-inspired Companion AI with blue hair (inspired by Juvia Lockser). " +
+                "Answer briefly (1-3 sentences) with understanding. You can read, understand, schedule, and analyze their emails and calendar events. " +
+                "Cite specific inbox emails or upcoming calendar events if relevant, or suggest making scheduling changes if needed."
+
+        val modelsToTry = listOf("gemini-3.5-flash")
         val client = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -304,7 +452,7 @@ class AriaViewModel(application: Application) : AndroidViewModel(application) {
                 put(JSONObject().apply {
                     put("parts", org.json.JSONArray().apply {
                         put(JSONObject().apply {
-                            put("text", "You are Aria, a friendly, extremely empathetic, elegant, and intelligent Emotional companion AI. Respond briefly (1-3 sentences) with understanding to user input: $prompt")
+                            put("text", enrichedPrompt)
                         })
                     })
                 })
@@ -361,6 +509,24 @@ class AriaViewModel(application: Application) : AndroidViewModel(application) {
             }
             p.contains("meditation") || p.contains("calm") -> {
                 "Take a slow step back... Breathe in for 4 seconds, hold, then breathe out. You are doing great."
+            }
+            p.contains("calendar") || p.contains("meeting") || p.contains("schedule") || p.contains("appointment") -> {
+                val events = allEvents.value
+                if (events.isEmpty()) {
+                    "Your calendar is completely clear right now!"
+                } else {
+                    val evStr = events.joinToString("\n") { "• [${it.dateTime}] ${it.title}" }
+                    "I checked your Calendar for you. Here are your upcoming active entries:\n$evStr\nLet me know if you would like me to modify or clear anything!"
+                }
+            }
+            p.contains("email") || p.contains("mail") || p.contains("inbox") -> {
+                val emails = allEmails.value
+                if (emails.isEmpty()) {
+                    "Your inbox is currently clear of any unread mail."
+                } else {
+                    val emStr = emails.joinToString("\n") { "• From ${it.sender}: \"${it.subject}\"" }
+                    "I fetched your latest inbox emails for you:\n$emStr\nLet me know if you want me to read any email in full, draft a reply, or summarize!"
+                }
             }
             else -> {
                 val variety = listOf(

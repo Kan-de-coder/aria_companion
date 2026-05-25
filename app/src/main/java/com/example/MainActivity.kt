@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,7 +85,7 @@ class MainActivity : ComponentActivity() {
                         when (selectedTab) {
                             "chat" -> ChatScreen(viewModel = viewModel)
                             "games" -> GamesScreen(viewModel = viewModel, onNavigateToChat = { selectedTab = "chat" })
-                            "auto" -> AutoScreen(viewModel = viewModel)
+                            "auto" -> AutoScreen(viewModel = viewModel, onNavigateToChat = { selectedTab = "chat" })
                             "mood" -> MoodScreen(viewModel = viewModel)
                         }
 
@@ -133,12 +135,8 @@ fun AriaHeader(
                         .border(1.5.dp, Primary.copy(alpha = 0.4f), CircleShape)
                         .clickable { onAvatarClick() }
                 ) {
-                    val avatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuC-r5zNHJomQfOKpck8bIenbtIVKSk8SgH1KZVsSIWYPXdRQjZZh7phwDSmf5rjqtuwziZ7QOUqGRgZV5MEumpT3CWZhcpLiaZVuv6U_2UZE89blkbdUMDxHi_lTJ2n34RB6fjlOJBa0CrgptQm65H-RqPAr2lzEoL2UXL_KAtwLe9A4brOWZvfFFgJUfQmqxV1yliTeIXJLGILYd7xf8ABAij7UpEDzR8GVx-3gFaAIFGxau1N1fzuC3tW6rLJzKUzOEoIJZD5F5lV"
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(avatarUrl)
-                            .crossfade(true)
-                            .build(),
+                    Image(
+                        painter = painterResource(id = R.drawable.img_aria_avatar),
                         contentDescription = "Aria logo avatar",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop

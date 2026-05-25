@@ -20,3 +20,22 @@ data class SmartFlowToggle(
     @PrimaryKey val key: String,
     val isEnabled: Boolean
 )
+
+@Entity(tableName = "aria_emails")
+data class AriaEmail(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val sender: String,
+    val subject: String,
+    val body: String,
+    val timestamp: String,
+    val isRead: Boolean = false
+)
+
+@Entity(tableName = "aria_calendar_events")
+data class AriaCalendarEvent(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val title: String,
+    val dateTime: String,
+    val description: String,
+    val priority: String = "Medium" // "High", "Medium", "Low"
+)

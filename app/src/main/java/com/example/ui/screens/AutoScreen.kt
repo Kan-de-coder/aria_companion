@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,23 +21,35 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.data.AriaCalendarEvent
+import com.example.data.AriaEmail
 import com.example.ui.AriaViewModel
 import com.example.ui.theme.*
+import java.text.SimpleDateFormat
+import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AutoScreen(
     viewModel: AriaViewModel,
+    onNavigateToChat: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
+    val events by viewModel.allEvents.collectAsState()
+    val emails by viewModel.allEmails.collectAsState()
 
-    // Soft floating cloud float animation
+    var showAddEventDialog by remember { mutableStateOf(false) }
+    var selectedEmailForDetail by remember { mutableStateOf<AriaEmail?>(null) }
+
+    // Floating animations
     val infiniteTransition = rememberInfiniteTransition(label = "Cloud float")
     val floatOffset by infiniteTransition.animateFloat(
         initialValue = -5f,
@@ -54,13 +67,13 @@ fun AutoScreen(
             .background(BgColor)
             .verticalScroll(scrollState)
             .padding(16.dp)
-            .padding(bottom = 100.dp) // Provide spacing past bottom navigation
+            .padding(bottom = 100.dp) // Spacing for bottom navigation bar
     ) {
-        // Hero header
+        // Hero Header
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
+                .padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -85,7 +98,7 @@ fun AutoScreen(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "While you were away...",
+                        text = "Aria's Active Control Center",
                         style = MaterialTheme.typography.labelSmall,
                         color = OnSecondaryContainer,
                         fontWeight = FontWeight.Bold,
@@ -97,7 +110,7 @@ fun AutoScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Discover how Aria explores her own digital world to serve you better.",
+                text = "Manage your calendar meetings, inbox emails, and view Aria's automated flow.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = OnSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -106,6 +119,268 @@ fun AutoScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+
+        // DYNAMIC CALENDAR MODULE
+        Card(
+            colors = CardDefaults.cardColors(containerColor = SurfaceContainerLow),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, OutlineVariant.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                .padding(bottom = 16.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = null,
+                            tint = Primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = "📅 Interactive Calendar",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = OnSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Button(
+                        onClick = { showAddEventDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(32.dp).testTag("add_event_button")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add Meeting", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Text(
+                    text = "Aria schedules, optimizes alignments, and monitors overlaps recursively.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OnSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                )
+
+                if (events.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No events scheduled. Tap 'Add Meeting' to create one!",
+                            color = OnSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    events.forEach { event ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(SurfaceContainerHigh)
+                                .border(1.dp, OutlineVariant.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when (event.priority.lowercase()) {
+                                                    "high" -> ErrorColor
+                                                    "medium" -> Secondary
+                                                    else -> CyberTeal
+                                                }
+                                            )
+                                    )
+                                    Text(
+                                        text = event.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = OnSurface,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    text = event.dateTime,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Primary,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                                Text(
+                                    text = event.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = OnSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { viewModel.deleteCalendarEvent(event.id) },
+                                modifier = Modifier.testTag("delete_event_${event.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Delete Event",
+                                    tint = ErrorColor.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // DYNAMIC INBOX / EMAIL MODULE
+        Card(
+            colors = CardDefaults.cardColors(containerColor = SurfaceContainerLow),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, OutlineVariant.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                .padding(bottom = 16.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Mail,
+                            contentDescription = null,
+                            tint = Secondary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Text(
+                            text = "📬 Interactive Inbox",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = OnSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            val sdf = SimpleDateFormat("Yesterday, hh:mm a", Locale.getDefault())
+                            viewModel.addEmail(
+                                sender = listOf("Stella Davis", "Arthur Pendragon", "Emma Swift", "Aria Labs").random(),
+                                subject = listOf("Product Update Notes", "Weekly Focus Sync Request", "Critical Server Overlap", "Aria Core Refresh completed").random(),
+                                body = "This is a real-time persistent email synced inside Room database. Aria can read this in chat. Let's sync tomorrow at 3 PM to align.",
+                                timestamp = "Just Now"
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Secondary),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(32.dp).testTag("simulate_email_button")
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Simulate Email", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Text(
+                    text = "Aria reads, drafts priority summaries, and syncs responses inside Room.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OnSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                )
+
+                if (emails.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Inbox clear! Tap 'Simulate Email' to receive mock mail.",
+                            color = OnSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    emails.forEach { email ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(SurfaceContainerHigh)
+                                .border(1.dp, OutlineVariant.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                                .clickable { selectedEmailForDetail = email }
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = email.sender,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = OnSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                Text(
+                                    text = email.timestamp,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = OnSurfaceVariant.copy(alpha = 0.6f)
+                                )
+                            }
+
+                            Text(
+                                text = email.subject,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+
+                            Text(
+                                text = email.body,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = OnSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Bento Activity Item 1: Practicing Chess
         Box(
@@ -117,6 +392,7 @@ fun AutoScreen(
                 .clickable {
                     viewModel.onTextChanged("Who was your last chess sparring opponent?")
                     viewModel.sendMessage()
+                    onNavigateToChat()
                 }
                 .padding(16.dp)
         ) {
@@ -159,7 +435,7 @@ fun AutoScreen(
                     }
 
                     Text(
-                        text = "Analyzing grandmaster games to sharpen strategic logic and pattern recognition.",
+                        text = "Analyzing grandmaster games to sharpen strategic logic and pattern recognition. Tap to talk chess with Aria!",
                         style = MaterialTheme.typography.bodySmall,
                         color = OnSurfaceVariant,
                         fontSize = 13.sp,
@@ -171,7 +447,7 @@ fun AutoScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(120.dp)
+                            .height(110.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .border(1.dp, OutlineVariant.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
                     ) {
@@ -208,6 +484,7 @@ fun AutoScreen(
                 .clickable {
                     viewModel.onTextChanged("Read some parts of your mystery novel draft!")
                     viewModel.sendMessage()
+                    onNavigateToChat()
                 }
                 .padding(16.dp)
         ) {
@@ -268,7 +545,7 @@ fun AutoScreen(
                                 .width(3.dp)
                                 .height(50.dp)
                                 .background(Secondary)
-                                .align(Alignment.Start) // Simulate left decorative border
+                                .align(Alignment.Start)
                         )
                         Text(
                             text = "\"The mountain whispered secrets to the wind, carrying scents of pine and lost memories...\"",
@@ -281,7 +558,7 @@ fun AutoScreen(
                     }
 
                     Text(
-                        text = "Working on that mystery novel concept we discussed last night.",
+                        text = "Working on that mystery novel concept we discussed. Tap to view details and read draft!",
                         style = MaterialTheme.typography.bodySmall,
                         color = OnSurfaceVariant,
                         fontSize = 13.sp
@@ -292,173 +569,7 @@ fun AutoScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Activity 3: Grid split (Side-by-side on broad scales, stacked on narrow)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Optimization subcard
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceContainerLow),
-                modifier = Modifier
-                    .weight(1f)
-                    .border(1.dp, OutlineVariant.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
-                    .clickable {
-                        viewModel.onTextChanged("Show me the calendar overlaps you optimized for tomorrow.")
-                        viewModel.sendMessage()
-                    }
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = null,
-                            tint = Primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "OPTIMIZATION",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OnSurfaceVariant,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.1.sp
-                        )
-                    }
-
-                    Text(
-                        text = "Cleaning up your calendar",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = OnSurface,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                    )
-
-                    Text(
-                        text = "Identified 3 overlapping meetings and suggested focus-time blocks for tomorrow.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OnSurfaceVariant,
-                        lineHeight = 16.sp,
-                        fontSize = 12.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Initials stack
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy((-8).dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Primary)
-                                .border(1.5.dp, BgColor, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "MS",
-                                fontSize = 9.sp,
-                                color = OnPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(Secondary)
-                                .border(1.5.dp, BgColor, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "JD",
-                                fontSize = 9.sp,
-                                color = OnSecondary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Intelligence subcard
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SurfaceContainerLow),
-                modifier = Modifier
-                    .weight(1f)
-                    .border(1.dp, OutlineVariant.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
-                    .clickable {
-                        viewModel.onTextChanged("Show me the briefing on renewable energy trends.")
-                        viewModel.sendMessage()
-                    }
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Newspaper,
-                            contentDescription = null,
-                            tint = Tertiary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "INTELLIGENCE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = OnSurfaceVariant,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.1.sp
-                        )
-                    }
-
-                    Text(
-                        text = "Summarizing news",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = OnSurface,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                    )
-
-                    Text(
-                        text = "Synthesized 14 articles on renewable energy trends into a 2-minute briefing.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OnSurfaceVariant,
-                        lineHeight = 16.sp,
-                        fontSize = 12.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "Read Summary",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Tertiary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = Tertiary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Moment of Stillness cloud footer (dashed feel layout)
+        // Moment of Stillness footer
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -501,5 +612,161 @@ fun AutoScreen(
                 )
             }
         }
+    }
+
+    // ADD CALENDAR EVENT DIALOG
+    if (showAddEventDialog) {
+        var title by remember { mutableStateOf("") }
+        var dateStr by remember { mutableStateOf("Today, 3:00 PM") }
+        var desc by remember { mutableStateOf("") }
+        var priority by remember { mutableStateOf("Medium") }
+
+        AlertDialog(
+            onDismissRequest = { showAddEventDialog = false },
+            title = {
+                Text(
+                    "Schedule New Meeting",
+                    color = OnSurface,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Meeting Title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("event_title_input"),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Primary,
+                            unfocusedBorderColor = OnSurfaceVariant.copy(alpha = 0.4f)
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = dateStr,
+                        onValueChange = { dateStr = it },
+                        label = { Text("Date & Time") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("event_datetime_input"),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Primary,
+                            unfocusedBorderColor = OnSurfaceVariant.copy(alpha = 0.4f)
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = { Text("Description") },
+                        modifier = Modifier.fillMaxWidth().testTag("event_desc_input"),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Primary,
+                            unfocusedBorderColor = OnSurfaceVariant.copy(alpha = 0.4f)
+                        )
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Priority:", fontWeight = FontWeight.Bold, color = OnSurface, fontSize = 14.sp)
+                        listOf("Low", "Medium", "High").forEach { item ->
+                            val isSel = priority == item
+                            FilterChip(
+                                selected = isSel,
+                                onClick = { priority = item },
+                                label = { Text(item, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (title.isNotBlank()) {
+                            viewModel.addCalendarEvent(title, dateStr, desc, priority)
+                            showAddEventDialog = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                    modifier = Modifier.testTag("save_event_button")
+                ) {
+                    Text("Schedule", color = OnPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddEventDialog = false }) {
+                    Text("Cancel", color = OnSurfaceVariant)
+                }
+            },
+            containerColor = SurfaceContainerHigh,
+            shape = RoundedCornerShape(24.dp)
+        )
+    }
+
+    // EMAIL DETAILS DIALOG
+    selectedEmailForDetail?.let { email ->
+        AlertDialog(
+            onDismissRequest = { selectedEmailForDetail = null },
+            title = {
+                Column {
+                    Text(
+                        text = "From: ${email.sender}",
+                        color = OnSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        text = email.timestamp,
+                        color = OnSurfaceVariant.copy(alpha = 0.8f),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = email.subject,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Primary,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    HorizontalDivider(color = OutlineVariant.copy(alpha = 0.2f))
+
+                    Text(
+                        text = email.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = OnSurfaceVariant,
+                        lineHeight = 22.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.onTextChanged("Draft a quick reply to ${email.sender} about: ${email.subject}")
+                        viewModel.sendMessage()
+                        selectedEmailForDetail = null
+                        onNavigateToChat()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary)
+                ) {
+                    Text("Reply via Aria", color = OnPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedEmailForDetail = null }) {
+                    Text("Close", color = OnSurfaceVariant)
+                }
+            },
+            containerColor = SurfaceContainerHigh,
+            shape = RoundedCornerShape(24.dp)
+        )
     }
 }
