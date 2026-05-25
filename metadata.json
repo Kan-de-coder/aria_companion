@@ -1,0 +1,6 @@
+{
+  "name": "Aria",
+  "description": "An interactive, beautiful emotional intelligence companion featuring dynamic dialogue, mood spectrums, personalized action suggestions, and mini-games.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
