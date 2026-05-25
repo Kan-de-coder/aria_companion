@@ -22,10 +22,20 @@ import java.util.concurrent.TimeUnit
 
 class AriaViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val prefs = application.getSharedPreferences("aria_prefs", android.content.Context.MODE_PRIVATE)
+
+    private val _customApiKey = MutableStateFlow(prefs.getString("custom_api_key", "") ?: "")
+    val customApiKey: StateFlow<String> = _customApiKey
+
+    fun saveCustomApiKey(key: String) {
+        prefs.edit().putString("custom_api_key", key.trim()).apply()
+        _customApiKey.value = key.trim()
+    }
+
     private val db = Room.databaseBuilder(
         application,
         AppDatabase::class.java, "aria-database"
-    ).build()
+    ).fallbackToDestructiveMigration().build()
 
     private val repository = AriaRepository(db.chatDao(), db.smartFlowDao())
 
@@ -274,50 +284,61 @@ class AriaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun safeCallGemini(prompt: String): String = withContext(Dispatchers.IO) {
-        val apiKey = BuildConfig.GEMINI_API_KEY
+        var apiKey = _customApiKey.value.trim()
+        if (apiKey.isBlank()) {
+            apiKey = BuildConfig.GEMINI_API_KEY
+        }
         if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY" || apiKey == "GEMINI_API_KEY") {
             delay(1000) // Replicate biological reasoning latency
             return@withContext simulatedLocalResponse(prompt)
         }
 
-        try {
-            val client = OkHttpClient.Builder()
-                .connectTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .build()
+        val modelsToTry = listOf("gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro")
+        val client = OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
 
-            val jsonBody = JSONObject().apply {
-                put("contents", org.json.JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("parts", org.json.JSONArray().apply {
-                            put(JSONObject().apply {
-                                put("text", "You are Aria, a friendly, extremely empathetic, elegant, and intelligent Emotional companion AI. Respond briefly (1-3 sentences) with understanding to user input: $prompt")
-                            })
+        val jsonBody = JSONObject().apply {
+            put("contents", org.json.JSONArray().apply {
+                put(JSONObject().apply {
+                    put("parts", org.json.JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("text", "You are Aria, a friendly, extremely empathetic, elegant, and intelligent Emotional companion AI. Respond briefly (1-3 sentences) with understanding to user input: $prompt")
                         })
                     })
                 })
-            }
-
-            val mediaType = "application/json; charset=utf-8".toMediaType()
-            val request = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=$apiKey")
-                .post(jsonBody.toString().toRequestBody(mediaType))
-                .build()
-
-            val response = client.newCall(request).execute()
-            if (response.isSuccessful) {
-                val resString = response.body?.string() ?: ""
-                val jsonObj = JSONObject(resString)
-                val candidates = jsonObj.getJSONArray("candidates")
-                val content = candidates.getJSONObject(0).getJSONObject("content")
-                val parts = content.getJSONArray("parts")
-                parts.getJSONObject(0).getString("text")
-            } else {
-                simulatedLocalResponse(prompt)
-            }
-        } catch (e: Exception) {
-            simulatedLocalResponse(prompt)
+            })
         }
+        val mediaType = "application/json; charset=utf-8".toMediaType()
+        val requestBody = jsonBody.toString().toRequestBody(mediaType)
+
+        for (model in modelsToTry) {
+            try {
+                val request = Request.Builder()
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
+                    .post(requestBody)
+                    .build()
+
+                val response = client.newCall(request).execute()
+                if (response.isSuccessful) {
+                    val resString = response.body?.string() ?: ""
+                    val jsonObj = JSONObject(resString)
+                    val candidates = jsonObj.getJSONArray("candidates")
+                    val content = candidates.getJSONObject(0).getJSONObject("content")
+                    val parts = content.getJSONArray("parts")
+                    val text = parts.getJSONObject(0).getString("text")
+                    if (text.isNotBlank()) {
+                        return@withContext text
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
+        // Fallback to local response if all models fail or throw connection exception
+        simulatedLocalResponse(prompt)
     }
 
     private fun simulatedLocalResponse(prompt: String): String {
@@ -342,7 +363,14 @@ class AriaViewModel(application: Application) : AndroidViewModel(application) {
                 "Take a slow step back... Breathe in for 4 seconds, hold, then breathe out. You are doing great."
             }
             else -> {
-                "I hear you completely. Let's redirect our energy; I can help clear your schedule, draft summary reports, or guide an afternoon refresh topic!"
+                val variety = listOf(
+                    "I hear you completely. Let's redirect our energy; I can help clear your schedule, draft summary reports, or guide an afternoon refresh topic!",
+                    "You have my undivided attention. Let's channelize our energy to align your focus or guide an afternoon topic.",
+                    "I hear you. Let's coordinate our attention towards calming your schedule and refreshing your thoughts.",
+                    "Understood. Let's streamline your goals together. Tell me more, or I can help check tomorrow's schedule optimizations.",
+                    "I'm with you. Let's focus our energy—we could draft summary outlines, schedule focus blocks, or explore a quick game."
+                )
+                variety.random()
             }
         }
     }

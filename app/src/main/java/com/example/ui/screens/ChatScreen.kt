@@ -54,8 +54,12 @@ fun ChatScreen(
 
     // Automatically scroll to the bottom of the list when a new message arrives
     LaunchedEffect(messages.size, isThinking) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+        try {
+            if (messages.isNotEmpty()) {
+                listState.animateScrollToItem(messages.size - 1)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 

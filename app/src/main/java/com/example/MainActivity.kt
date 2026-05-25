@@ -82,13 +82,14 @@ class MainActivity : ComponentActivity() {
                     ) {
                         when (selectedTab) {
                             "chat" -> ChatScreen(viewModel = viewModel)
-                            "games" -> GamesScreen(viewModel = viewModel)
+                            "games" -> GamesScreen(viewModel = viewModel, onNavigateToChat = { selectedTab = "chat" })
                             "auto" -> AutoScreen(viewModel = viewModel)
                             "mood" -> MoodScreen(viewModel = viewModel)
                         }
 
                         if (showSettingsDialog) {
                             AriaSettingsDialog(
+                                viewModel = viewModel,
                                 onDismiss = { showSettingsDialog = false }
                             )
                         }
@@ -276,49 +277,89 @@ data class TabItem(
 
 @Composable
 fun AriaSettingsDialog(
+    viewModel: AriaViewModel,
     onDismiss: () -> Unit
 ) {
+    val currentCustomKey by viewModel.customApiKey.collectAsState()
+    var inputKey by remember { mutableStateOf(currentCustomKey) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                "Aria - Emotional Companion",
+                "Aria Settings & Key",
                 color = OnSurface,
                 fontWeight = FontWeight.Bold
             )
         },
         text = {
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
-                    "This application is compiled as part of Aria's emotional intelligence simulation workspace.",
+                    "To use Aria's live Gemini AI features on your mobile phone, enter your personal Google Gemini API key below.",
                     color = OnSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
+
+                OutlinedTextField(
+                    value = inputKey,
+                    onValueChange = { inputKey = it },
+                    label = { Text("Gemini API Key") },
+                    placeholder = { Text("AIzaSy...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("api_key_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Primary,
+                        unfocusedBorderColor = OnSurfaceVariant.copy(alpha = 0.4f),
+                        focusedLabelColor = Primary,
+                        unfocusedLabelColor = OnSurfaceVariant
+                    )
+                )
+
                 Text(
-                    "• Full local Room Database tracking.\n• Interactive spectrum mood controllers.\n• Autonomous Auto Task Timeline bento grid.\n• Responsive Gemini API conversational connection.",
+                    "If left blank, Aria will run in secure, local offline simulation mode.",
                     color = OnSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
-                    lineHeight = 18.sp
+                    lineHeight = 16.sp
                 )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(OutlineVariant.copy(alpha = 0.2f))
+                )
+
                 Text(
-                    "Aria is always ready for support.",
-                    color = Primary,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodySmall
+                    "Current Core Architecture:\n• Local SQLite Room DB Sync\n• Responsive Gemini API\n• Autonomous Auto Task Timeline",
+                    color = OnSurfaceVariant.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.bodySmall,
+                    lineHeight = 18.sp
                 )
             }
         },
         confirmButton = {
+            Button(
+                onClick = {
+                    viewModel.saveCustomApiKey(inputKey)
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                modifier = Modifier.testTag("save_settings_button")
+            ) {
+                Text("Save & Apply", color = OnPrimary, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
             TextButton(
                 onClick = onDismiss
             ) {
-                Text("Understood", color = Primary)
+                Text("Cancel", color = OnSurfaceVariant)
             }
         },
         containerColor = SurfaceContainerHigh,
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(24.dp)
     )
 }
 
